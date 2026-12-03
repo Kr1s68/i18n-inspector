@@ -11,20 +11,21 @@ Browser extension (Chrome / Edge, Manifest V3). On any [vue-i18n](https://vue-i1
 
 ## Use
 
-| Control       | What it does                                                                      |
-| ------------- | --------------------------------------------------------------------------------- |
-| **Inspect**   | Hover a label: card with key(s) and all language values. `Alt+click` pins it (pin to use Copy). Content that appears while you hover (tooltips, menus, toasts) is listed under "Appeared on screen". Text that has no key says so (hard-coded or data). |
-| **Outline**   | Dashed outline on every translated label. Amber = text shared by several keys.    |
-| **Show keys** | Replaces labels with their keys on screen (display only, restored on toggle off). |
-| **Search**    | Find keys by key or text. Click a result to pin its translations and outline every place it is used on screen in blue. Esc or ✕ releases it. |
-| Stats         | `de 312/540` = keys with a non-empty value compared with the fallback locale.     |
+| Control              | What it does |
+| -------------------- | ------------ |
+| **Inspect**          | Hover a label to see its key and every translation. The card says where the text came from (label text, aria-label, title, placeholder) and whether the key is **confirmed** (vue-i18n rendered it with this text) or only a **text match**. Tooltips, menus and toasts that appear while you hover are listed under "Appeared while hovering". Text without a key says so. `Alt+click` pins the card so you can copy keys; `Esc` releases it. |
+| **Outline**          | Outlines every label: purple = one key, amber = several keys share the text, rose dotted = no key (hard-coded or data). A legend with counts appears under the toolbar. |
+| **Show keys**        | Replaces labels with their keys on screen. Only the display changes, and turning it off restores the text. |
+| **Search**           | Finds keys by key or text. Keys visible on screen come first. Click a result (or use `↓` and `Enter` in the search box) to pin its translations and outline every place it is used in blue. |
+| **Language chips**   | `DE 410/411` = keys with a German text out of all keys. Click a chip to list the missing ones. |
+| Grip, —, ✕           | Drag the grip (or focus it and use the arrow keys) to move the toolbar; the position is kept per site. — collapses the toolbar, ✕ turns the inspector off. |
 
 ## Options
 
 Right-click the icon → **Options**. Both fields are optional.
 
-- **Locales**: languages to show, for example `en, de, it`. Empty = the languages the app has loaded, plus any `*SUPPORTED_LOCALES` value found in a Pinia store.
-- **Locale storage key**: the `localStorage` key the app watches for the user's language (for example a VueUse `useLocalStorage` ref). When set, languages that are lazy-loaded and not loaded yet get loaded by switching this key briefly. Without it, only already-loaded languages are shown.
+- **Languages to show**: for example `en, de, it`. Empty = the languages the app has loaded, plus any `*SUPPORTED_LOCALES` value found in a Pinia store.
+- **Language setting key**: the `localStorage` key where the app keeps the user's language (for example a VueUse `useLocalStorage` ref). When set, languages that load on demand get loaded by switching this key briefly. Without it, only already-loaded languages are shown.
 
 ## How it works
 
