@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "i18n Inspector",
+  "description": "Shows the translation key and every language value behind a label in vue-i18n apps.",
+  "version": "0.1.0",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Toggle i18n Inspector (Alt+Shift+K)"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": false
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+K"
+      },
+      "description": "Toggle the inspector on the current tab"
+    }
+  }
+}

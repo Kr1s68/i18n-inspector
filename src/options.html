@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>i18n Inspector options</title>
+    <style>
+      body { font: 13px system-ui, sans-serif; margin: 16px; min-width: 380px; }
+      label { display: block; margin-bottom: 12px; font-weight: 600; }
+      input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 5px 7px; font: inherit; }
+      small { display: block; font-weight: 400; color: #666; margin-top: 3px; }
+      #status { margin-left: 8px; color: #16a34a; }
+    </style>
+  </head>
+  <body>
+    <label>
+      Locales
+      <input id="locales" placeholder="en, de, it" />
+      <small>Optional. Languages to show. Empty = what the app has loaded, plus any *SUPPORTED_LOCALES value found in a Pinia store.</small>
+    </label>
+    <label>
+      Locale storage key
+      <input id="storageKey" placeholder="app:preferred-locale" />
+      <small>Optional. localStorage key the app watches for the user's language. When set, languages that are not loaded yet get loaded by switching this key briefly.</small>
+    </label>
+    <button id="save">Save</button><span id="status"></span>
+    <script src="options.js"></script>
+  </body>
+</html>
