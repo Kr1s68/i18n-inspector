@@ -16,7 +16,7 @@ Browser extension (Chrome / Edge, Manifest V3). On any [vue-i18n](https://vue-i1
 | **Inspect**   | Hover a label: card with key(s) and all language values. `Alt+click` pins it (pin to use Copy). Content that appears while you hover (tooltips, menus, toasts) is listed under "Appeared on screen". Text that has no key says so (hard-coded or data). |
 | **Outline**   | Dashed outline on every translated label. Amber = text shared by several keys.    |
 | **Show keys** | Replaces labels with their keys on screen (display only, restored on toggle off). |
-| **Search**    | Find keys by key or text; click a result to flash where it is on screen.          |
+| **Search**    | Find keys by key or text. Click a result to pin its translations and outline every place it is used on screen in blue. Esc or ✕ releases it. |
 | Stats         | `de 312/540` = keys with a non-empty value compared with the fallback locale.     |
 
 ## Options

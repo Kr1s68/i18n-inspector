@@ -25,7 +25,8 @@
     observer: null,
     muted: false,
     rescanTimer: 0,
-    appeared: []
+    appeared: [],
+    targetKey: null
   }
 
   const norm = (s) => (s ?? '').replace(/[​-‏⁠﻿]/g, '').replace(/\s+/g, ' ').trim()
@@ -246,6 +247,7 @@
       for (const [node, entry] of state.replaced) {
         if (!node.isConnected || node.nodeValue !== entry.shown) state.replaced.delete(node)
       }
+      markTargets()
       if (!state.outline && !state.keys) return
       walkTextNodes((node) => {
         const current = state.replaced.get(node)
@@ -268,6 +270,29 @@
     })
   }
 
+  function clearTargets() {
+    document.querySelectorAll('[data-i18n-target]').forEach((el) => el.removeAttribute('data-i18n-target'))
+  }
+
+  function markTargets() {
+    clearTargets()
+    if (!state.targetKey) return []
+    const targets = new Set()
+    walkTextNodes((n) => {
+      const cur = state.replaced.get(n)
+      if (lookup(cur ? cur.original : n.nodeValue).includes(state.targetKey)) targets.add(n.parentElement)
+    })
+    for (const a of ATTRS) {
+      document.querySelectorAll(`[${a}]`).forEach((el) => {
+        if (!host.contains(el) && lookup(el.getAttribute(a)).includes(state.targetKey)) targets.add(el)
+      })
+    }
+    targets.forEach((el) => el.setAttribute('data-i18n-target', ''))
+    const count = root.querySelector('.count')
+    if (count) count.textContent = targets.size ? `${targets.size} outlined in blue on this screen` : 'Not on this screen'
+    return [...targets]
+  }
+
   function restoreText() {
     mute(() => {
       for (const [node, entry] of state.replaced) if (node.isConnected && node.nodeValue === entry.shown) node.nodeValue = entry.original
@@ -285,6 +310,7 @@
   pageStyle.textContent = `
     [data-i18n-inspector] { outline: 1px dashed #7c3aed !important; outline-offset: 1px !important; }
     [data-i18n-inspector="many"] { outline-color: #d97706 !important; }
+    [data-i18n-target] { outline: 2px solid #2563eb !important; outline-offset: 2px !important; background-color: rgba(37, 99, 235, 0.14) !important; }
   `
 
   const host = document.createElement('div')
@@ -301,7 +327,7 @@
       .card, .bar, .results { pointer-events:auto; position:fixed; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.18); font-size:12px; }
       .card { width:380px; max-height:60vh; overflow:auto; padding:10px 12px; display:none; }
       .card:not(.pinned) { pointer-events:none; }
-      .card.pinned { border-color:var(--accent); }
+      .card.pinned { border-color:var(--accent); padding-top:30px; }
       .entry + .entry { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; }
       .key { display:flex; gap:6px; align-items:center; font-family:ui-monospace, Consolas, monospace; font-size:12px; font-weight:600; word-break:break-all; }
       .key span { flex:1; }
@@ -324,6 +350,7 @@
       .row { padding:6px 10px; cursor:pointer; border-top:1px solid var(--line); }
       .row:first-child { border-top:none; }
       .row:hover { background:var(--accent-bg); }
+      .row.sel { background:rgba(37,99,235,.16); box-shadow:inset 3px 0 0 #2563eb; }
       .row .k { font-family:ui-monospace, Consolas, monospace; font-weight:600; }
       .row .v { color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     </style>
@@ -420,6 +447,9 @@
 
   function unpin() {
     state.pinned = null
+    state.targetKey = null
+    mute(clearTargets)
+    results.querySelectorAll('.row.sel').forEach((r) => r.classList.remove('sel'))
     card.style.display = 'none'
     box.style.display = 'none'
   }
@@ -512,17 +542,26 @@
       ? hits.map((h) => `<div class="row" data-key="${esc(h.key)}"><div class="k">${esc(h.key)}</div><div class="v">${esc(h.value)}</div></div>`).join('')
       : '<div class="row">No match</div>'
     results.style.display = 'block'
+    results.style.bottom = `${innerHeight - $('.bar').getBoundingClientRect().top + 8}px`
   }
 
-  function flashKey(key) {
-    const targets = []
-    walkTextNodes((n) => {
-      const cur = state.replaced.get(n)
-      if (lookup(cur ? cur.original : n.nodeValue).includes(key)) targets.push(n.parentElement)
-    })
-    targets.forEach((el) => el.animate([{ outline: '3px solid #7c3aed' }, { outline: '3px solid transparent' }], { duration: 1600 }))
+  function selectKey(key, row) {
+    results.querySelectorAll('.row.sel').forEach((r) => r.classList.remove('sel'))
+    row.classList.add('sel')
+    state.targetKey = key
+    state.pinned = { keys: [key] }
+    box.style.display = 'none'
+    showCard([key], 0, 0, true)
+    card.insertAdjacentHTML('beforeend', '<div class="note count"></div>')
+    let targets = []
+    mute(() => (targets = markTargets()))
+    const bar = $('.bar').getBoundingClientRect()
+    const list = results.getBoundingClientRect()
+    const besideList = list.right + 8 + card.offsetWidth <= innerWidth - 8
+    if (!besideList) results.style.display = 'none'
+    card.style.left = `${besideList ? list.right + 8 : 12}px`
+    card.style.top = `${Math.max(8, bar.top - 8 - card.offsetHeight)}px`
     if (targets[0]) targets[0].scrollIntoView({ block: 'center', behavior: 'smooth' })
-    return targets.length
   }
 
   function setToggle(name, on) {
@@ -543,13 +582,7 @@
     } else if (t.hasAttribute('data-unpin')) unpin()
     else if (t.dataset.t === 'close') destroy()
     else if (t.dataset.t) setToggle(t.dataset.t, !state[t.dataset.t])
-    else if (t.dataset.key) {
-      const count = flashKey(t.dataset.key)
-      state.pinned = { keys: [t.dataset.key] }
-      box.style.display = 'none'
-      showCard([t.dataset.key], 12, innerHeight - 80 - Math.min(innerHeight * 0.5, 300), true)
-      card.insertAdjacentHTML('beforeend', `<div class="note">${count ? `${count} on this screen` : 'Not on this screen'}</div>`)
-    }
+    else if (t.dataset.key) selectKey(t.dataset.key, t)
   })
   search.addEventListener('input', renderResults)
   search.addEventListener('keydown', (e) => e.stopPropagation())
@@ -562,6 +595,7 @@
     state.observer?.disconnect()
     restoreText()
     document.querySelectorAll('[data-i18n-inspector]').forEach((el) => el.removeAttribute('data-i18n-inspector'))
+    clearTargets()
     state.restoreHandlers.forEach((fn) => fn())
     host.remove()
     pageStyle.remove()

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "i18n Inspector",
   "description": "Shows the translation key and every language value behind a label in vue-i18n apps.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "permissions": ["activeTab", "scripting", "storage"],
   "background": {
     "service_worker": "background.js"
