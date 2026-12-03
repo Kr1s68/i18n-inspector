@@ -35,7 +35,8 @@
     const f = isRef(c.fallbackLocale) ? c.fallbackLocale.value : c.fallbackLocale
     return typeof f === 'string' ? f : Array.isArray(f) ? f[0] : undefined
   }
-  const isI18n = (c) => c && typeof c.getLocaleMessage === 'function' && Array.isArray(c.availableLocales)
+  const localesOf = (c) => (isRef(c?.availableLocales) ? c.availableLocales.value : c?.availableLocales)
+  const isI18n = (c) => c && typeof c.getLocaleMessage === 'function' && Array.isArray(localesOf(c))
 
   function vueApps() {
     return [...document.querySelectorAll('[data-v-app]')].map((el) => el.__vue_app__).filter(Boolean)
@@ -87,7 +88,7 @@
     }
   }
 
-  const loaded = () => new Set(state.composers.flatMap((c) => c.availableLocales))
+  const loaded = () => new Set(state.composers.flatMap(localesOf))
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
   function findLocales() {
