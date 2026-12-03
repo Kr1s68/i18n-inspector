@@ -6,6 +6,7 @@
 
   const ATTRS = ['placeholder', 'title', 'aria-label']
   const MAX_TEXT = 400
+  const APPEARED_MS = 4000
 
   const state = {
     composers: [],
@@ -23,7 +24,8 @@
     restoreHandlers: [],
     observer: null,
     muted: false,
-    rescanTimer: 0
+    rescanTimer: 0,
+    appeared: []
   }
 
   const norm = (s) => (s ?? '').replace(/[​-‏⁠﻿]/g, '').replace(/\s+/g, ' ').trim()
@@ -298,6 +300,7 @@
       .box { position:fixed; border:2px solid var(--accent); border-radius:3px; background:color-mix(in srgb, var(--accent) 8%, transparent); display:none; }
       .card, .bar, .results { pointer-events:auto; position:fixed; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.18); font-size:12px; }
       .card { width:380px; max-height:60vh; overflow:auto; padding:10px 12px; display:none; }
+      .card:not(.pinned) { pointer-events:none; }
       .card.pinned { border-color:var(--accent); }
       .entry + .entry { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; }
       .key { display:flex; gap:6px; align-items:center; font-family:ui-monospace, Consolas, monospace; font-size:12px; font-weight:600; word-break:break-all; }
@@ -311,6 +314,8 @@
       tr.cur td.l { color:var(--accent); }
       .empty { color:var(--warn); font-style:italic; }
       .note { color:var(--muted); margin-top:6px; }
+      .section { margin:10px 0 4px; padding-top:8px; border-top:2px solid var(--line); color:var(--accent); font-weight:600; }
+      .nokey { color:var(--warn); margin-bottom:6px; }
       .bar { left:12px; bottom:12px; display:flex; gap:6px; align-items:center; padding:6px 8px; flex-wrap:wrap; max-width:calc(100vw - 24px); }
       .bar strong { margin-right:4px; }
       .bar input { font:inherit; color:inherit; background:var(--chip); border:1px solid var(--line); border-radius:5px; padding:3px 6px; width:200px; }
@@ -357,10 +362,44 @@
     return `<div class="entry"><div class="key"><span>${esc(key)}</span><button data-copy="${esc(key)}">Copy</button></div><table>${rows}</table></div>`
   }
 
-  function showCard(keys, x, y, pinned) {
+  function recordAppeared(records) {
+    const now = Date.now()
+    const nodes = new Set()
+    for (const r of records) {
+      if (r.type === 'characterData') nodes.add(r.target)
+      for (const n of r.addedNodes) {
+        if (n.nodeType === Node.TEXT_NODE) nodes.add(n)
+        else if (n.nodeType === Node.ELEMENT_NODE && n !== host) {
+          const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT)
+          for (let t = w.nextNode(); t; t = w.nextNode()) nodes.add(t)
+        }
+      }
+    }
+    for (const n of nodes) {
+      const el = n.parentElement
+      if (!el || host.contains(el) || el.closest('script,style')) continue
+      const cur = state.replaced.get(n)
+      const keys = lookup(cur ? cur.original : n.nodeValue)
+      if (!keys.length) continue
+      state.appeared = state.appeared.filter((a) => a.el !== el)
+      state.appeared.push({ el, keys, at: now })
+    }
+    state.appeared = state.appeared.filter((a) => a.el.isConnected && now - a.at < APPEARED_MS).slice(-12)
+  }
+
+  function appearedAround(hitEl) {
+    const now = Date.now()
+    return state.appeared.filter((a) => a.el.isConnected && now - a.at < APPEARED_MS && a.el.getClientRects().length && !(hitEl && (hitEl.contains(a.el) || a.el.contains(hitEl))))
+  }
+
+  function showCard(keys, x, y, pinned, extras = [], note = '') {
     const head = keys.length > 1 ? `<div class="note" style="margin:0 0 6px">${keys.length} keys produce this text</div>` : ''
+    const shownKeys = new Set(keys)
+    const extraKeys = [...new Set(extras.flatMap((a) => a.keys))].filter((k) => !shownKeys.has(k))
+    const extra = extraKeys.length ? `<div class="section">Appeared on screen (tooltip, menu, toast…)</div>${extraKeys.map(renderEntry).join('')}` : ''
+    const missing = note ? `<div class="nokey"><strong>No translation key.</strong> “${esc(note)}” does not come from vue-i18n: it is hard-coded or data.</div>` : ''
     const foot = pinned ? '<div class="note">Pinned · Esc or click ✕ to release</div>' : '<div class="note">Alt+click to pin</div>'
-    card.innerHTML = head + keys.map(renderEntry).join('') + foot + (pinned ? '<button data-unpin style="position:absolute;top:6px;right:6px">✕</button>' : '')
+    card.innerHTML = missing + head + keys.map(renderEntry).join('') + extra + foot + (pinned ? '<button data-unpin style="position:absolute;top:6px;right:6px">✕</button>' : '')
     card.classList.toggle('pinned', pinned)
     card.style.display = 'block'
     const w = card.offsetWidth
@@ -385,28 +424,54 @@
     box.style.display = 'none'
   }
 
+  function evaluate(target) {
+    if (!(target instanceof Element) || target === host) return null
+    const hit = matchElement(target)
+    const extras = appearedAround(hit?.el ?? target)
+    const own = hit ? '' : norm(originalTextOf(target) ?? ownText(target))
+    const note = own && own.length <= 200 ? own : ''
+    if (!hit && !extras.length && !note) return null
+    return { hit, extras, note }
+  }
+
+  function present(r, x, y, pinned) {
+    if (r.hit) showBox(r.hit.el)
+    else box.style.display = 'none'
+    showCard(r.hit?.keys ?? [], x, y, pinned, r.extras, r.note)
+  }
+
   let raf = 0
-  function onMove(e) {
-    if (!state.inspect || state.pinned) return
+  let lastMove = null
+  function refreshHover() {
+    if (!state.inspect || state.pinned || !lastMove) return
     cancelAnimationFrame(raf)
     raf = requestAnimationFrame(() => {
-      const hit = e.target instanceof Element ? matchElement(e.target) : null
-      if (!hit) return hideHover()
-      state.hoverEl = hit.el
-      showBox(hit.el)
-      showCard(hit.keys, e.clientX, e.clientY, false)
+      const r = evaluate(lastMove.target)
+      if (!r) return hideHover()
+      present(r, lastMove.x, lastMove.y, false)
     })
+  }
+
+  function onMove(e) {
+    lastMove = { target: e.target, x: e.clientX, y: e.clientY }
+    refreshHover()
   }
 
   function onClick(e) {
     if (!state.inspect || !e.altKey || host.contains(e.target)) return
-    const hit = e.target instanceof Element ? matchElement(e.target) : null
-    if (!hit) return
+    const r = evaluate(e.target)
+    if (!r) return
     e.preventDefault()
     e.stopImmediatePropagation()
-    state.pinned = hit
-    showBox(hit.el)
-    showCard(hit.keys, e.clientX, e.clientY, true)
+    state.pinned = r
+    present(r, e.clientX, e.clientY, true)
+  }
+
+  function onMutations(records) {
+    if (state.muted) return
+    recordAppeared(records)
+    scheduleScan()
+    refreshHover()
   }
 
   function onKey(e) {
@@ -523,7 +588,7 @@
     window.addEventListener('click', onClick, true)
     window.addEventListener('keydown', onKey, true)
     window.addEventListener('scroll', hideHover, true)
-    state.observer = new MutationObserver(scheduleScan)
+    state.observer = new MutationObserver(onMutations)
     state.observer.observe(document.body, { subtree: true, childList: true, characterData: true })
   }
 
